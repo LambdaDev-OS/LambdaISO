@@ -110,3 +110,16 @@ int partition_copy_file(const char *iso_path, const PartitionTable *table, const
     char *argv[] = {"mcopy", "-o", "-i", image, colon + 1, "::/", NULL};
     return run(argv);
 }
+
+int partition_add_efi_boot(const char *iso_path, const PartitionTable *table, int index, const char *efi_path) {
+    char image[4096];
+    snprintf(image, sizeof(image), "%s@@%llu", iso_path, (unsigned long long)table->partitions[index - 1].start_lba * 512);
+
+    char *efi_dir[] = {"mmd", "-D", "s", "-i", image, "::/EFI", NULL};
+    char *boot_dir[] = {"mmd", "-D", "s", "-i", image, "::/EFI/BOOT", NULL};
+    char *copy[] = {"mcopy", "-o", "-i", image, (char *)efi_path, "::/EFI/BOOT/BOOTX64.EFI", NULL};
+
+    run(efi_dir);
+    run(boot_dir);
+    return run(copy);
+}

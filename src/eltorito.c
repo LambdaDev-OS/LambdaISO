@@ -128,6 +128,7 @@ int eltorito_add_boot_image(const char *iso_path, const char *boot_image_path, u
     }
 
     long file_size = ftell(iso);
+    
     if (file_size < 0) {
         perror("Getting ISO size");
         fclose(iso);
@@ -171,5 +172,50 @@ int eltorito_add_boot_image(const char *iso_path, const char *boot_image_path, u
     printf("LambdaISO: Boot image written at LBA %u\n", boot_image_lba);
     printf("ISO sectors: %u\n", sectors);
 
+    return 0;
+}
+
+int eltorito_add_efi_entry(const char *iso_path, uint32_t catalog_lba, uint32_t start_lba, uint32_t sector_count) {
+    FILE *iso = fopen(iso_path, "r+b");
+    if (!iso) {
+        perror("Opening ISO");
+        return 1;
+    }
+
+    uint8_t section[64] = {0};
+    section[0] = 0x91;
+    section[1] = 0xEF;
+    write16le(section + 2, 1);
+
+    uint8_t *entry = section + 32;
+    entry[0] = 0x88;
+
+    write16le(entry + 6, sector_count <= 0xFFFF ? (uint16_t)sector_count : 1);
+    write32le(entry + 8, start_lba / 4);
+
+    uint8_t volume_size[8];
+    int result = 1;
+
+    if (fseek(iso, 0, SEEK_END) == 0) {
+        long end = ftell(iso);
+        uint32_t sectors = (uint32_t)((end + ISO_SECTOR_SIZE - 1) / ISO_SECTOR_SIZE);
+        write32le(volume_size, sectors);
+        write32be(volume_size + 4, sectors);
+
+        if (end > 0 &&
+            fseek(iso, (long)catalog_lba * ISO_SECTOR_SIZE + 64, SEEK_SET) == 0 &&
+            fwrite(section, 1, sizeof(section), iso) == sizeof(section) &&
+            fseek(iso, PVD_OFFSET + 80, SEEK_SET) == 0 &&
+            fwrite(volume_size, 1, 8, iso) == 8) {
+            result = 0;
+        }
+    }
+
+    if (fclose(iso) != 0 || result != 0) {
+        fprintf(stderr, "Failed to write EFI boot entry.\n");
+        return 1;
+    }
+
+    printf("LambdaISO: EFI boot entry at CD LBA %u\n", start_lba / 4);
     return 0;
 }

@@ -101,6 +101,8 @@ int main(int argc, char **argv) {
     const char *bootloader = NULL;
     const char *bootimage = NULL;
     const char *stage2_path = NULL;
+    const char *efiboot = NULL;
+    uint32_t efi_part = 0;
 
     uint32_t catalog_lba = 24;
     uint32_t boot_lba = 25;
@@ -114,7 +116,7 @@ int main(int argc, char **argv) {
     partition_init(&table);
 
     if (argc < 3) {
-        fprintf(stderr, "Usage: lambdaiso <output.iso> <volume> " "[--bootloader FILE] [--bootimage FILE] " "[--stage2 FILE] [--stage2-lba LBA] " "[--catalog-lba LBA] [--boot-lba LBA] " "[-p1:FS:SIZE:LABEL ...]\n");
+        fprintf(stderr, "Usage: lambdaiso <output.iso> <volume> " "[--bootloader FILE] [--bootimage FILE] " "[--stage2 FILE] [--stage2-lba LBA] " "[--efiboot FILE --part N] " "[--catalog-lba LBA] [--boot-lba LBA] " "[-p1:FS:SIZE:LABEL ...]\n");
         return 1;
     }
 
@@ -134,6 +136,20 @@ int main(int argc, char **argv) {
             }
 
             bootimage = argv[i];
+
+        } else if (strcmp(argv[i], "--efiboot") == 0) {
+            if (++i >= argc) {
+                fprintf(stderr, "--efiboot requires a file\n");
+                return 1;
+            }
+
+            efiboot = argv[i];
+
+        } else if (strcmp(argv[i], "--part") == 0) {
+            if (++i >= argc || parse_u32(argv[i], &efi_part) != 0) {
+                fprintf(stderr, "--part requires a partition number\n");
+                return 1;
+            }
 
         } else if (strcmp(argv[i], "--stage2") == 0) {
             if (++i >= argc) {
@@ -197,6 +213,13 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    if ((efiboot != NULL) != (efi_part != 0) ||
+        efi_part > (uint32_t)table.count ||
+        (efiboot != NULL && bootimage == NULL)) {
+        fprintf(stderr, "--efiboot FILE needs --part N (existing partition) and --bootimage.\n");
+        return 1;
+    }
+
     if (iso_create(argv[1], argv[2]) != 0) {
         return 1;
     }
@@ -250,6 +273,15 @@ int main(int argc, char **argv) {
 
     for (int i = 0; i < copy_count; i++) {
         if (partition_copy_file(argv[1], &table, copies[i]) != 0) {
+            return 1;
+        }
+    }
+
+    if (efiboot != NULL) {
+        const IsoPartition *p = &table.partitions[efi_part - 1];
+
+        if (partition_add_efi_boot(argv[1], &table, (int)efi_part, efiboot) != 0 ||
+            eltorito_add_efi_entry(argv[1], catalog_lba, p->start_lba, p->sector_count) != 0) {
             return 1;
         }
     }

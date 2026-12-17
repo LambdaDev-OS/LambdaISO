@@ -7,5 +7,6 @@
 
 int eltorito_create_catalog(const char *iso_path, uint32_t catalog_lba, uint32_t boot_image_lba);
 int eltorito_add_boot_image(const char *iso_path, const char *boot_image_path, uint32_t boot_image_lba);
+int eltorito_add_efi_entry(const char *iso_path, uint32_t catalog_lba, uint32_t start_lba, uint32_t sector_count);
 
 #endif
